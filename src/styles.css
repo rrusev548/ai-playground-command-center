@@ -1,0 +1,91 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "IBM Plex Sans", "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+  --color-bg: #0e1116;
+  --color-surface: #161b22;
+  --color-surface-2: #1c242e;
+  --color-fg: #e7edf5;
+  --color-muted: #8b98a8;
+  --color-primary: #3d8bfd;
+  --color-primary-fg: #041018;
+  --color-accent: #8b7cf6;
+  --color-border: #2a3441;
+  --color-ok: #3cba8b;
+  --color-warn: #e0a23a;
+  --color-danger: #e15d6a;
+}
+
+html.light {
+  --color-bg: #f3f5f8;
+  --color-surface: #ffffff;
+  --color-surface-2: #e8eef5;
+  --color-fg: #12171d;
+  --color-muted: #5c6b7c;
+  --color-primary: #1d6fe0;
+  --color-primary-fg: #ffffff;
+  --color-accent: #5b4cdb;
+  --color-border: #d5dee8;
+  --color-ok: #0d8a5f;
+  --color-warn: #8a6208;
+  --color-danger: #c53644;
+}
+
+@layer base {
+  button:not(:disabled),
+  [role="button"]:not(:disabled) {
+    cursor: pointer;
+  }
+
+  html,
+  body,
+  #root {
+    min-height: 100%;
+  }
+
+  body {
+    background: var(--color-bg);
+    color: var(--color-fg);
+    font-family: var(--font-sans);
+    line-height: 1.5;
+  }
+
+  input,
+  select,
+  textarea {
+    font: inherit;
+  }
+}
+
+@keyframes rise {
+  from {
+    opacity: 0;
+    transform: translateY(4px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.rise {
+  animation: rise 180ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .rise {
+    animation: none;
+  }
+}
+
+@media print {
+  nav,
+  header,
+  .no-print {
+    display: none !important;
+  }
+  main {
+    padding: 0 !important;
+  }
+}
