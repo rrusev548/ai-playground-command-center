@@ -1,0 +1,13 @@
+node_modules
+.node_modules.lock
+.vercel
+dist
+.env
+.env.*
+*.log
+screenshots
+artifacts
+.DS_Store
+*.tsbuildinfo
+.grok/*
+!.grok/app-env.json
