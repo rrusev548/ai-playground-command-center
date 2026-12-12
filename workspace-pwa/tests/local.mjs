@@ -38,6 +38,22 @@ const sdk = {
     },
   },
 };
+// Model lazy writes and atomic failure for the fixture.
+for (const [method, run] of Object.entries(sdk.db.tx)) {
+  sdk.db.tx[method] = (...args) => ({
+    then: (resolve, reject) => run(...args).then(resolve, reject),
+  });
+}
+sdk.db.transact = async (ops) => {
+  const old = structuredClone(records);
+  try {
+    for (const op of ops) if ((await op).some((x) => !x)) throw Error('Conflict');
+  } catch (err) {
+    records.clear();
+    for (const [k, v] of old) records.set(k, v);
+    throw err;
+  }
+};
 function compile(name) {
   if (name === '@appdeploy/sdk') return sdk;
   if (files[name]) return files[name];
@@ -52,9 +68,15 @@ function compile(name) {
 const { handler } = compile('./index'),
   { validate } = compile('./model'),
   { dispatch } = compile('./gateway');
-async function invoke(method, body, userId = 'A', role = 'owner', query = {}) {
+async function invoke(method, body, userId = 'A', role = 'owner', query = {}, headers = {}) {
   for (const step of handler[method]) {
-    const r = await step({ body, user: userId ? { userId } : null, role, query });
+    const r = await step({
+      body,
+      user: userId ? { userId } : null,
+      role,
+      query,
+      event: { headers },
+    });
     if (r) return r;
   }
 }
@@ -77,7 +99,9 @@ if (process.argv[2]) {
   assert.equal(data.tasks.filter((t) => t.status === 'Нова').length, 9);
   console.log('Legacy import validated');
 }
-for (const path of Object.keys(handler).filter((p) => !p.includes('healthcheck'))) {
+for (const path of Object.keys(handler).filter(
+  (p) => !p.includes('healthcheck') && !p.endsWith('/mcp'),
+)) {
   assert.equal((await invoke(path, {}, '')).status, 401);
   assert.equal((await invoke(path, {}, 'A', 'guest')).status, 403);
 }
@@ -100,7 +124,9 @@ assert.equal(
   1,
 );
 assert.equal((await invoke('GET /api/backup', null, 'B', 'owner', { revision: '1' })).status, 404);
-assert.equal((await invoke('POST /api/mcp', {})).status, 403);
+assert.equal((await invoke('POST /api/mcp', {})).status, 401);
+assert.equal((await invoke('GET /api/mcp', {})).status, 405);
+await (await import('./ports.mjs')).testPorts(invoke, records);
 assert.equal((await invoke('POST /api/drive', {})).body.configured, false);
 const g = {
   agent: 'bot',

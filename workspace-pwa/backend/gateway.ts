@@ -159,3 +159,5 @@ export function dispatch(input: State, grant: Grant, tool: string, args: any) {
   ].slice(0, 100);
   return { value: { accepted: true }, next };
 }
+
+export { catalog as remoteTools, execute as remoteCall } from './remote-tools';

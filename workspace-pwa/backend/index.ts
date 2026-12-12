@@ -1,10 +1,19 @@
-import { relay } from './mcp';
+import { remote } from './mcp';
+import { ownerPort } from './ports';
+import { relay } from './owner-relay';
 import { router, json, error, requireAuth, requireRole, db } from '@appdeploy/sdk';
 
 import { table, keys, validate, type State, type Saved } from './model';
 import { drive } from './drive';
 export const handler = router({
-  'POST /api/mcp': [
+  'POST /api/mcp': [async (ctx) => remote(ctx)],
+  'GET /api/mcp': [async (ctx) => remote(ctx, true)],
+  'POST /api/agents': [
+    requireAuth(),
+    requireRole('owner'),
+    async (ctx) => ownerPort(ctx.user!.userId, ctx.body),
+  ],
+  'POST /api/owner-relay': [
     requireAuth(),
     requireRole('owner'),
     async (ctx) => relay(ctx.user!.userId, ctx.body),

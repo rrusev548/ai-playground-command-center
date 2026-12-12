@@ -1,3 +1,4 @@
+import { remoteAction, remoteView, resetPort } from './remote.js';
 import { localize } from './language.js';
 import './styles.css';
 import {
@@ -30,6 +31,7 @@ import { alerts } from './notifications.js';
 import { related } from './projects.js';
 const $ = (s) => document.querySelector(s),
   root = $('#app');
+names.ports = 'MCP агенти';
 const nav = ['home', 'projects', 'tasks', 'agents', 'more'];
 let d,
   rev,
@@ -67,6 +69,7 @@ function warn(err) {
   if (el) el.textContent = msg;
 }
 function lock() {
+  resetPort();
   d = null;
   rev = null;
   cloud = null;
@@ -111,6 +114,7 @@ async function save(next) {
   render();
 }
 function go(k, focus = '', filter = {}) {
+  if (k !== 'ports') resetPort();
   page = k;
   id = focus;
   reply = '';
@@ -186,7 +190,8 @@ function list(k) {
   let arr = rows(k).filter(contains),
     controls = query(),
     extra = '';
-  if (k === 'agents') controls += catalog(d);
+  if (k === 'agents') controls += btn('go:ports', 'MCP агенти', 'primary') + catalog(d);
+  if (k === 'channels') controls += btn('go:ports', 'MCP агенти', 'primary');
   if (k === 'channels')
     controls +=
       '<p>Ръчно · само собственикът публикува. Добави участници за личен или групов разговор.</p>' +
@@ -269,9 +274,11 @@ function view() {
   if (page === 'home') return dashboard(d, card, log);
   const heading = `<div class="row between"><h1>${names[page]}</h1>${groups.includes(page) ? btn('new:' + page, icon('add') + 'Добави', 'primary') : ''}</div>`;
   const pages = {
+    ports: remoteView,
     more: () =>
       [
         'channels',
+        'ports',
         'files',
         'drive',
         'finances',
@@ -374,8 +381,16 @@ async function action([a, k, key]) {
       lock();
       return signOut();
     case 'refresh':
+      if (page === 'ports') {
+        await remoteAction('view');
+        return render();
+      }
       return load();
+    case 'port':
+      if (await remoteAction(k, key)) render();
+      return;
     case 'go':
+      if (k === 'ports') await remoteAction('view');
       return go(k);
     case 'open':
       return go(k, key);

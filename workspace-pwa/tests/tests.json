@@ -67,5 +67,21 @@
       "Open Още / Google Drive and press Обнови."
     ],
     "expected": "Preview does not change data. Missing credentials show a configuration notice."
+  },
+  {
+    "name": "Scoped remote agent room",
+    "viewport": "mobile",
+    "covers": [
+      "POST /api/agents",
+      "MCP channel controls",
+      "access revocation"
+    ],
+    "description": "Verify owner-only access to the agent room. External /api/mcp protocol checks run separately.",
+    "steps": [
+      "Use only an isolated QA owner account. Open Още then MCP агенти.",
+      "Choose Slack xBot. Create a test room if absent. Refresh.",
+      "Check that COM-002 is listed once and no raw credential is shown. Do not issue access."
+    ],
+    "expected": "The owner sees the sandbox message. No production project data or raw token appears in this room."
   }
 ]
