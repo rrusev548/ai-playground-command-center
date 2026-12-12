@@ -1,5 +1,9 @@
 # Changes
 
+## Snapshot 1797042459798
+
+Added the isolated MCP transport, scoped sandbox jobs, paginated inboxes, owner-issued grants, replay receipts, audit and mobile controls. Kept the original owner data and moved the legacy relay to a separate protected route.
+
 ## Snapshot 1797040911238
 
 Added English interface controls, JSON extension checks, hidden-state styles and mobile archive restoration regression coverage. Synced generated icon plugin formatting with AppDeploy.

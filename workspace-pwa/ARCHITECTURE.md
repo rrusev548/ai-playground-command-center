@@ -10,4 +10,4 @@ The server keeps the latest 100 changes. Restore merges rows by ID, preserves ab
 
 ## Interfaces
 
-GET /api/_healthcheck is public and contains no business data. All other routes use AppDeploy authentication and owner role. POST /api/drive handles optional short-lived read-only metadata access. POST /api/mcp accepts an owner-only envelope for a disabled manual relay. The 13 dispatch operations live in backend/gateway.ts. No external agent session, outbound delivery or autonomous consumer exists. Channels are persisted rows. The task queue is a filtered assignment list. Change history is a bounded event list. Neither is a distributed broker.
+GET /api/_healthcheck is public and contains no business data. Workspace, Drive, backup, agent management and the legacy relay require AppDeploy authentication and owner role. POST /api/agents manages isolated sandboxes. POST /api/mcp verifies a dedicated Bearer grant and has no access to the owner session or ordinary workspace data. The old relay moved to POST /api/owner-relay. It stays off without configuration. Legacy manual conversations remain unchanged. See [MCP.md](MCP.md) for message storage, roles and transport.

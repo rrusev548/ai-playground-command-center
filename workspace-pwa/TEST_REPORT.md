@@ -18,3 +18,8 @@ Remote writes and restore under the owner session, external OAuth, third-party a
 ## Repeat locally
 
 Use Node 24, dependencies in this directory, Python Playwright and Chromium. Run node tests/local.mjs then node tests/build-local.mjs. Start QA_SERVE=1 node tests/local.mjs and run python tests/mobile.py in the same network namespace with CHROME pointing at Chromium. Use an empty disposable fixture each run. Never deploy dist from the local fixture. AppDeploy supplies the real client and SDK.
+
+## MCP release 1797042459798
+
+- Node fixture checks passed for authorization, origin denial, task and channel separation, pagination, duplicate suppression, turn limits, exact challenge response, expiry and revocation. The fixture models database transactions. Browser tests passed for the new channel UI and token lifecycle alongside 64 viewport checks.
+- Production returned 401 for a missing token, 401 for signed-out agent management and 405 for GET on the MCP transport. The owner created GROK-BOT-TEST. An independent temporary QA process using @modelcontextprotocol/sdk 1.32.2 negotiated initialize, notifications/initialized, tools/list (eight tools) and ping. The owner revoked the QA grant. Its first four protocol entries carry the sandbox principal label. They were diagnostic, not xBot activity. No QA client read or answered COM-002 on the live service.

@@ -2,7 +2,7 @@
 
 1. Owner login, baseline IDs and private export verified. Verify installation on the actual Android phone.
 2. Configure and test read-only Google OAuth. Review account, callback, token expiry, wrong-account denial, folder containment and quota behavior. Consider write access only after approval and isolated tests.
-3. Separate message storage from the bounded workspace document. Introduce cursor pagination, scoped identities, durable deduplication, revocable per-agent credentials, rate limits and approval queues. Validate external MCP clients in isolation before enabling any connection. Keep existing manual channels and schedules.
+3. New remote sandboxes have separate message storage, pagination, scoped grants, deduplication and limits. Next evaluate selective production task delegation and separate sandbox backups. Validate external MCP clients in isolation before enabling any connection. Keep existing manual channels and schedules.
 4. Complete translations, historical reports, structured comments and milestones, and evaluate calendar and push access without billing.
 
 ## Integration research
