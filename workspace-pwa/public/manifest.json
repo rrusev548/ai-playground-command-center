@@ -1,0 +1,19 @@
+{
+  "id": "/",
+  "name": "AI WORKSPACE — Command Center",
+  "short_name": "AI Workspace",
+  "lang": "bg",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#090d12",
+  "theme_color": "#090d12",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any"
+    }
+  ]
+}
