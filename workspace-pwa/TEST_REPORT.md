@@ -13,7 +13,7 @@
 
 ## Not verified
 
-Remote writes and restore under the owner session, external OAuth, third-party agent interoperability, real Android installation, push delivery, platform throughput and production latency. tests/tests.json contains scenarios, not proof of completion.
+Remote writes and restore under the owner session, external OAuth, persistent third-party agent connections, real Android installation, push delivery, platform throughput and production latency. tests/tests.json contains scenarios, not proof of completion.
 
 ## Repeat locally
 
@@ -23,3 +23,7 @@ Use Node 24, dependencies in this directory, Python Playwright and Chromium. Run
 
 - Node fixture checks passed for authorization, origin denial, task and channel separation, pagination, duplicate suppression, turn limits, exact challenge response, expiry and revocation. The fixture models database transactions. Browser tests passed for the new channel UI and token lifecycle alongside 64 viewport checks.
 - Production returned 401 for a missing token, 401 for signed-out agent management and 405 for GET on the MCP transport. The owner created GROK-BOT-TEST. An independent temporary QA process using @modelcontextprotocol/sdk 1.32.2 negotiated initialize, notifications/initialized, tools/list (eight tools) and ping. The owner revoked the QA grant. Its first four protocol entries carry the sandbox principal label. They were diagnostic, not xBot activity. No QA client read or answered COM-002 on the live service.
+
+### Live COM-002 · 2026-12-12
+
+Passed with Slack xBot using a one-shot remote HTTP client and a fresh, fingerprint-approved grant restricted to GROK-BOT-TEST. The client reported HTTP 200 on initialize and tools/list, 202 on notifications/initialized and 200 on get_my_tasks, get_messages, reply_to_message and submit_result. The owner UI independently showed those seven operations in order, reply 2 linked to message 1, and the submitted job in review. The requested challenge, reply and result matched exactly. Revocation was recorded and the reply remained visible without a valid grant. No persistent shared connector or schedule was enabled.
