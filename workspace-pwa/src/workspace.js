@@ -1,3 +1,4 @@
+import { localize } from './language.js';
 import './styles.css';
 import {
   e,
@@ -261,7 +262,7 @@ function list(k) {
   );
 }
 function settings() {
-  return `<section class="panel"><h2>Архив · v${rev}</h2><p>Преди запис се пази предходната версия. JSON съдържа лични данни. Пази го на сигурно място.</p>${btn('json', 'Изтегли JSON', 'primary')}<label>Възстанови или импортирай<input id="import" type="file" accept=".json,application/json"></label><label>Предишна версия<input type="number" id="version" min="1" value="${Math.max(1, rev - 1)}"></label>${btn('prior', 'Преглед на архив')}</section><section class="panel"><h2>Android</h2><p>В Chrome отвори менюто ⋮ → Добавяне към началния екран → Инсталиране. Достъпът до данните изисква интернет.</p>${installer ? btn('install', 'Инсталирай') : ''}${btn('logout', 'Изход')}</section>`;
+  return `${btn('language', 'Български / English')}<section class="panel"><h2>Архив · v${rev}</h2><p>Преди запис се пази предходната версия. JSON съдържа лични данни. Пази го на сигурно място.</p>${btn('json', 'Изтегли JSON', 'primary')}<label>Възстанови или импортирай<input id="import" type="file" accept=".json,application/json"></label><label>Предишна версия<input type="number" id="version" min="1" value="${Math.max(1, rev - 1)}"></label>${btn('prior', 'Преглед на архив')}</section><section class="panel"><h2>Android</h2><p>В Chrome отвори менюто ⋮ → Добавяне към началния екран → Инсталиране. Достъпът до данните изисква интернет.</p>${installer ? btn('install', 'Инсталирай') : ''}${btn('logout', 'Изход')}</section>`;
 }
 function view() {
   if (current()) return detail(page, current());
@@ -331,10 +332,12 @@ function view() {
 function render() {
   if (!d) return;
   root.innerHTML = `<main><header><div class="brand">${icon('more')} AI WORKSPACE</div>${['search', 'alerts', 'refresh'].map((k) => `<button aria-label="${names[k] || 'Обнови'}" data-a="${k === 'refresh' ? k : 'go:' + k}">${icon(k)}</button>`).join('')}</header><output role="alert"></output><section id="view">${view()}</section><small>Облак · v${rev} · ръчно управление</small></main><nav>${nav.map((k) => btn('go:' + k, icon(k) + names[k], k === (nav.includes(page) ? page : 'more') ? 'on' : '')).join('')}</nav><dialog></dialog>`;
+  localize(root);
 }
 function modal(html) {
   const el = $('dialog');
   el.innerHTML = html + '<output role="alert"></output>';
+  localize(el);
   el.showModal();
 }
 function edit(k, x = {}, fresh = true) {
@@ -362,6 +365,9 @@ async function action([a, k, key]) {
   const x = current(),
     next = d && structuredClone(d);
   switch (a) {
+    case 'language':
+      localStorage.setItem('aw-language', document.documentElement.lang === 'en' ? 'bg' : 'en');
+      return render();
     case 'login':
       return signIn();
     case 'logout':
@@ -523,6 +529,7 @@ root.oninput = ({ target: t }) => {
     f.q = t.value;
     const pos = t.selectionStart;
     $('#view').innerHTML = view();
+    localize($('#view'));
     $('#q').focus({ preventScroll: true });
     $('#q').setSelectionRange(pos, pos);
   }
@@ -554,6 +561,7 @@ root.onchange = ({ target: t }) =>
     if (t.id === 'import' && t.files[0]) {
       const file = t.files[0];
       t.value = '';
+      if (!file.name.toLowerCase().endsWith('.json')) throw Error('Избери JSON');
       if (file.size > 195000) throw Error('Голям архив');
       preview(JSON.parse(await file.text()));
     }

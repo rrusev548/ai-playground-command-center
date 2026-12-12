@@ -1,5 +1,7 @@
 # AI WORKSPACE — Command Center
 
-Mobile-first owner-only PWA. Deployed with AppDeploy (frontend + backend). This is a separate application source snapshot, not a replacement for the existing repository root. The AppDeploy runtime provides `@appdeploy/client` and `@appdeploy/sdk`; use its deployment workflow for production builds. Protected routes use verified owner role and per-user database keys. Projects, tasks, agents, file bookmarks and finances are stored in the app database; Google Drive links and JSON backups are managed manually. No personal data, credentials, or initial workspace import file are committed. Import the private JSON from Google Drive only after signing in as the owner. Automated browser test scenarios are in `tests/tests.json`; live owner acceptance must be performed separately.
+[Open the app](https://ai-workspace-command-center-q6gooc.v2.appdeploy.ai/)
 
-Source snapshot: 1797038718337
+This folder mirrors AppDeploy snapshot 1797040911238. Documentation and local QA fixtures are GitHub-only. Keep root TanStack/Neon and this Vite/AppDeploy runtime separate.
+
+Start with [handoff](HANDOFF.md), [known limits](KNOWN_ISSUES.md) and [test results](TEST_REPORT.md). Never commit an owner export, provider credentials or personal folder IDs.

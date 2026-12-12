@@ -56,11 +56,14 @@
       "GET /api/backup",
       "POST /api/drive",
       "JSON",
-      "import preview"
+      "import preview",
+      "English controls",
+      "archive restore"
     ],
     "description": "Archive and files",
     "steps": [
       "In isolated owner QA data after two saves, open Още / Настройки, download JSON and preview the previous version. Cancel.",
+      "Switch Български / English, confirm Home is visible and switch back. In isolated QA only, archive a sample project and restore it from Архив.",
       "Open Още / Google Drive and press Обнови."
     ],
     "expected": "Preview does not change data. Missing credentials show a configuration notice."

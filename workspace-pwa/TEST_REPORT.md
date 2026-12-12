@@ -1,0 +1,18 @@
+# Test report · 2026-12-12
+
+## Executed
+
+- Compared all 15 initial files and all 33 final deployed source files against the corresponding Git tree content.
+- Validated the original private schema 1 import outside Git using the new validator. No production write or reimport. The spreadsheet describes an initial snapshot only.
+- Node tests used actual transpiled route logic with an isolated SDK fixture. Simulated 401 and 403 on all private routes, separate user keys, missing configuration, expired token record, stale concurrent writes, backup lookup, duplicate ID and bad date rejection, unsafe URL rejection, scoped agent access, revocation, deduplication, task acknowledgement, progress, cents, pending amounts, date boundaries and ICS escaping passed.
+- Browser QA used Chromium 158, emulated touch and a local SDK fixture. Checked 16 views at 320, 360, 390 and 430 CSS pixels. No document overflow in 64 checks. Created and edited a project, assigned a task, completed it via Kanban, checked progress, searched escaped text, posted and replied, converted to a task, created income, downloaded ICS and JSON, previewed import, switched language, archived and restored, applied a previous version, checked unconfigured Drive and verified the only worker cache entry and offline page.
+- Vite 8 test build passed. Local JS compressed size about 16.5 kB with the fixture. TypeScript checked the entry and backend using supplied SDK declarations and a role declaration. JavaScript has no exhaustive static typing.
+- AppDeploy reported ready and empty smoke error lists. Browser inspected the signed-out production screen, manifest and both PNG dimensions. Historical role_required 403 was retained as expected behavior.
+
+## Not verified
+
+Live owner login and records, remote persistence and restore under the owner session, external OAuth, third-party agent interoperability, real Android installation, push delivery, platform throughput and production latency. tests/tests.json contains scenarios, not proof of completion.
+
+## Repeat locally
+
+Use Node 24, dependencies in this directory, Python Playwright and Chromium. Run node tests/local.mjs then node tests/build-local.mjs. Start QA_SERVE=1 node tests/local.mjs and run python tests/mobile.py in the same network namespace with CHROME pointing at Chromium. Use an empty disposable fixture each run. Never deploy dist from the local fixture. AppDeploy supplies the real client and SDK.
