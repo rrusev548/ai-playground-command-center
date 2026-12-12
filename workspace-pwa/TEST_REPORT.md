@@ -9,9 +9,11 @@
 - Vite 8 test build passed. Local JS compressed size about 16.5 kB with the fixture. TypeScript checked the entry and backend using supplied SDK declarations and a role declaration. JavaScript has no exhaustive static typing.
 - AppDeploy reported ready and empty smoke error lists. Browser inspected the signed-out production screen, manifest and both PNG dimensions. Historical role_required 403 was retained as expected behavior.
 
+- Production owner sign-in succeeded. Global search showed all baseline IDs. Downloaded the live revision as JSON, validated the schema and replayed the merge in memory with no changes. The private Drive archive was re-read byte-for-byte and its unshared status checked. The authenticated Drive endpoint correctly reported missing configuration.
+
 ## Not verified
 
-Live owner login and records, remote persistence and restore under the owner session, external OAuth, third-party agent interoperability, real Android installation, push delivery, platform throughput and production latency. tests/tests.json contains scenarios, not proof of completion.
+Remote writes and restore under the owner session, external OAuth, third-party agent interoperability, real Android installation, push delivery, platform throughput and production latency. tests/tests.json contains scenarios, not proof of completion.
 
 ## Repeat locally
 
