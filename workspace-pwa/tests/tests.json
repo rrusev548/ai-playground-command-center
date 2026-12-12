@@ -1,91 +1,68 @@
 [
   {
-    "name": "Owner project and task workflow",
+    "name": "Owner boundary",
     "sanity": true,
     "viewport": "mobile",
     "covers": [
-      "owner auth",
-      "project create",
-      "task create",
-      "task completion",
-      "cloud persistence"
+      "GET /api/workspace",
+      "login",
+      "navigation"
     ],
-    "description": "Owner creates a project and task and verifies persistence.",
+    "description": "Owner boundary",
     "steps": [
-      "Sign in as the application owner if prompted.",
-      "Open Проекти and add project QA Mobile with default status.",
-      "Open Задачи and add task QA Task with project QA Mobile and priority Висок.",
-      "Mark QA Task Готова using its action.",
-      "Refresh, then reopen Задачи."
+      "Open the app signed out. Verify that only the login screen is visible.",
+      "If using a non-owner account, attempt sign-in. Do not enter credentials for the owner."
     ],
-    "expected": "QA Task is shown with status Готова and project QA Mobile."
+    "expected": "Private data and navigation remain inaccessible without verified owner access."
   },
   {
-    "name": "Manual agents and links",
+    "name": "Tasks and channels",
     "viewport": "mobile",
-    "covers": ["agents", "file bookmarks", "editing", "manual coordination"],
-    "description": "Create and edit agent and bookmark data.",
-    "steps": [
-      "Sign in as owner if prompted.",
-      "Open Агенти and add QA Agent with role Проверка.",
-      "Edit QA Agent to role Контрол.",
-      "Open Още then Файлове and add QA Link with https://drive.google.com/.",
-      "Refresh and reopen both views."
-    ],
-    "expected": "QA Agent has updated role and QA Link has an HTTPS open action."
-  },
-  {
-    "name": "Financial records and report",
-    "viewport": "desktop",
-    "covers": ["income", "expenses", "finance math", "reports", "download"],
-    "description": "Confirmed records update reports, pending income remains separate.",
-    "steps": [
-      "Sign in as owner if prompted.",
-      "Open Още, Финанси. Add QA income 100 EUR, Приход, Платено, date 2026-12-01.",
-      "Add QA expense 25 EUR, Разход, Платено, same date.",
-      "Add QA pending 40 EUR, Приход, Очаква се, same date.",
-      "Open Отчети and select December 2026.",
-      "Click Изтегли отчет (.txt)."
-    ],
-    "expected": "The month report includes the added 100 EUR income, 25 EUR expense and 40 EUR pending income, and balance is paid income minus paid expense. Download is triggered."
-  },
-  {
-    "name": "Private access and validation",
-    "viewport": "desktop",
     "covers": [
-      "anonymous denial",
-      "owner access",
-      "invalid input",
-      "sign out",
-      "delete confirmation"
+      "PUT /api/workspace",
+      "projects",
+      "agents",
+      "chat",
+      "filters"
     ],
-    "description": "Protected data is unavailable when signed out; empty titles are rejected.",
+    "description": "Tasks and channels",
     "steps": [
-      "Sign in as owner if prompted.",
-      "Add project QA Delete, then use Изтрий and cancel. Confirm it still exists.",
-      "Delete QA Delete and confirm deletion.",
-      "Open add project form and attempt save with empty name, cancel.",
-      "In Още, Настройки, select Изход."
+      "Only in isolated owner QA data, open Проекти and add QA Mobile.",
+      "Add a task from its detail and select an existing QA agent. Open Задачи then Канбан and set Готова.",
+      "Create a channel in Още / Разговори, post a message, reply and convert it to a task. Refresh."
     ],
-    "expected": "Deletion persists only after confirmation, empty name is blocked, and signed-out screen shows no private project data."
+    "expected": "The task, reply and channel persist and the original task is complete."
   },
   {
-    "name": "Backup and duplicate-safe import",
-    "viewport": "desktop",
+    "name": "Calendar and money",
+    "viewport": "mobile",
     "covers": [
-      "JSON backup",
-      "manual import",
-      "duplicate protection",
-      "refresh"
+      "calendar",
+      "ICS",
+      "finance",
+      "reports"
     ],
-    "description": "Backup can be downloaded and reimported without duplicating records.",
+    "description": "Calendar and money",
     "steps": [
-      "Sign in as owner if prompted.",
-      "Create a project called QA Backup.",
-      "Open Още then Настройки and download archive JSON.",
-      "Choose that archive via Импортирай JSON.",
-      "Refresh and open Проекти."
+      "In isolated owner QA data, add a paid income of 12.34 EUR and pending income of 50 EUR for today.",
+      "Check Финанси, Отчети and Календар. Export ICS."
     ],
-    "expected": "The app reports no new records on duplicate import and QA Backup appears once."
+    "expected": "Paid and pending totals remain separate and the calendar exports an ICS file."
+  },
+  {
+    "name": "Archive and files",
+    "viewport": "mobile",
+    "covers": [
+      "GET /api/backup",
+      "POST /api/drive",
+      "JSON",
+      "import preview"
+    ],
+    "description": "Archive and files",
+    "steps": [
+      "In isolated owner QA data after two saves, open Още / Настройки, download JSON and preview the previous version. Cancel.",
+      "Open Още / Google Drive and press Обнови."
+    ],
+    "expected": "Preview does not change data. Missing credentials show a configuration notice."
   }
 ]

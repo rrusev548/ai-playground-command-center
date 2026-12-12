@@ -1,846 +1,638 @@
-import { auth, api } from '@appdeploy/client';
 import './styles.css';
-
-const root = document.querySelector('#app');
-const blank = () => ({
-  schema: 1,
-  projects: [],
-  tasks: [],
-  agents: [],
-  files: [],
-  finances: [],
-});
-const groups = ['projects', 'tasks', 'agents', 'files', 'finances'];
-const labels = {
-  home: 'Начало',
-  projects: 'Проекти',
-  tasks: 'Задачи',
-  agents: 'Агенти',
-  files: 'Файлове',
-  finances: 'Финанси',
-  reports: 'Отчети',
-  more: 'Още',
-  settings: 'Настройки',
-};
-const icons = { home: '⌂', projects: '▤', tasks: '☑', agents: '◎', more: '⋯' };
-const statuses = [
-  'Нова',
-  'В работа',
-  'За преглед',
-  'Готова',
-  'Блокирана',
-  'Отложена',
-  'За корекция',
-];
-let data = blank(),
-  revision = 0,
+import {
+  e,
+  btn,
+  link,
+  icon,
+  opts,
+  select,
+  names,
+  empty,
+  stamp,
+  download,
+  csv,
+  groups,
+  normalize,
+  merge,
+} from './ui.js';
+import { read, signIn, signOut, put, drive, backup } from './auth.js';
+import { today, find, work, done, tests, brief, statuses, priorities, progress } from './tasks.js';
+import { chart, matches, cents, euro, kinds } from './finance.js';
+import { range, events, ics } from './calendar.js';
+import { report } from './reports.js';
+import { form, details } from './forms.js';
+import { dashboard, metrics } from './dashboard.js';
+import { directory, catalog } from './agents.js';
+import { conversation } from './channels.js';
+import { driveView } from './files.js';
+import { alerts } from './notifications.js';
+import { related } from './projects.js';
+const $ = (s) => document.querySelector(s),
+  root = $('#app');
+const nav = ['home', 'projects', 'tasks', 'agents', 'more'];
+let d,
+  rev,
   page = 'home',
-  user = null,
+  id = '',
+  reply = '',
+  f,
   busy = false,
-  filter = '',
-  taskStatus = '',
-  reportMonth = monthNow(),
-  installEvent = null;
-const safe = v =>
-  String(v ?? '').replace(
-    /[&<>"']/g,
-    c =>
-      ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[
-        c
-      ]
-  );
-const money = cents =>
-  new Intl.NumberFormat('bg-BG', { style: 'currency', currency: 'EUR' }).format(
-    cents / 100
-  );
-function monthNow() {
-  return new Intl.DateTimeFormat('sv-SE', {
-    timeZone: 'Europe/Sofia',
-    year: 'numeric',
-    month: '2-digit',
-  }).format(new Date());
+  cloud,
+  path = [],
+  editing,
+  pending,
+  installer;
+const defaults = () => ({
+  date: today(),
+  period: 'month',
+  month: today().slice(0, 7),
+  mode: 'list',
+});
+const rows = (k) => d[k].filter((x) => !x.archived);
+const name = (k, key) => find(d[k], key)?.title || '';
+const current = () => id && find(d[page], id);
+function warn(err) {
+  const s = err?.response?.status;
+  const msg =
+    {
+      409: 'Има по-нова версия. Обнови преди нов запис.',
+      403: 'Достъпът е отказан.',
+      429: 'Достигнат лимит. Операцията е спряна.',
+    }[s] ||
+    err?.response?.data?.error ||
+    (!err.response && err.message) ||
+    'Неуспешна връзка. Обнови и провери данните.';
+  const el = $('dialog[open] output') || $('output');
+  if (el) el.textContent = msg;
 }
-function today() {
-  return new Intl.DateTimeFormat('sv-SE', {
-    timeZone: 'Europe/Sofia',
-    year: 'numeric',
-    month: '2-digit',
-    day: '2-digit',
-  }).format(new Date());
+function lock() {
+  d = null;
+  rev = null;
+  cloud = null;
+  path = [];
+  pending = editing = null;
+  id = reply = '';
+  page = 'home';
+  f = defaults();
+  root.innerHTML = `<main class="lock"><section class="panel"><div class="brand">${icon('more')} AI WORKSPACE</div><h1>Command Center</h1><p>Лично пространство · достъп само за собственика</p>${btn('login', 'Вход в приложението', 'primary')} ${btn('logout', 'Изход / смени акаунта', 'text')}<output></output></section></main>`;
 }
-function link(v) {
-  try {
-    const u = new URL(v);
-    return u.protocol === 'https:' ? u.href : '';
-  } catch {
-    return '';
+const params = new URLSearchParams(location.search);
+const callback =
+  params.has('code') &&
+  params.has('state') &&
+  params.get('scope')?.includes('drive.metadata.readonly');
+if (callback) history.replaceState(null, '', '/');
+async function load(initial = false) {
+  const r = await read();
+  if (!r) return lock();
+  if (
+    !Number.isSafeInteger(r.revision) ||
+    (!r.state && r.revision !== 0) ||
+    (r.state && ![1, 2].includes(r.state.schema))
+  )
+    throw Error('Неподдържана версия');
+  d = normalize(r.state);
+  rev = r.revision;
+  if (initial && callback) {
+    go('drive');
+    cloud = await drive('finish', { code: params.get('code'), state: params.get('state') });
+    await sync();
   }
+  render();
 }
-function anchor(url, label = 'Отвори') {
-  const href = link(url);
-  return href
-    ? '<a target="_blank" rel="noopener noreferrer" href="' +
-        safe(href) +
-        '">' +
-        safe(label) +
-        ' ↗</a>'
-    : '';
+async function save(next) {
+  const r = await put(rev, next);
+  if (r.revision !== rev + 1 || !r.state) throw Error('Обнови за проверка на записа.');
+  d = normalize(r.state);
+  rev = r.revision;
+  pending = editing = null;
+  reply = '';
+  render();
 }
-function getTitle(group, id) {
-  return data[group].find(x => x.id === id)?.title || '—';
+function go(k, focus = '', filter = {}) {
+  page = k;
+  id = focus;
+  reply = '';
+  f = { ...defaults(), ...filter };
+  render();
+  scrollTo(0, 0);
 }
-function statusPill(s) {
-  return (
-    '<span class="pill ' +
-    (['Готова', 'Активен', 'Платено'].includes(s)
-      ? 'good'
-      : ['Блокирана', 'Отложена', 'Очаква се'].includes(s)
-        ? 'warn'
-        : '') +
-    '">' +
-    safe(s || '—') +
-    '</span>'
-  );
-}
-function metric(label, value, detail = '') {
-  return (
-    '<div class="metric"><small>' +
-    safe(label) +
-    '</small><strong>' +
-    safe(value) +
-    '</strong><small>' +
-    safe(detail) +
-    '</small></div>'
-  );
-}
-function notify(message, isError = false) {
-  const el = document.querySelector('#message');
-  if (el) {
-    el.textContent = message;
-    el.className = 'notice' + (isError ? ' error' : '');
-    el.hidden = false;
-  }
-}
-function errorText(e) {
-  const status = e?.response?.status;
-  if (status === 409)
-    return 'Има по-нови данни. Обнови таблото и повтори промяната.';
-  if (status === 403) return 'Достъпът е разрешен само за собственика.';
-  if (status === 429)
-    return 'Достигнат е лимитът на услугата. Опитай по-късно.';
-  return (
-    e?.response?.data?.error ||
-    e?.response?.data?.message ||
-    'Връзката или записът не успя. Обнови, за да провериш записа.'
-  );
-}
-function lockScreen(
-  message = 'Лично пространство. Влез с акаунта, с който е създадено приложението.'
-) {
-  root.innerHTML =
-    '<div class="login"><div class="panel"><div class="mark">AW</div><div class="eyebrow spaced">PRIVATE WORKSPACE</div><h1>AI WORKSPACE<br>Command Center</h1><p class="sub">' +
-    safe(message) +
-    '</p><button class="primary" data-action="login">Вход в приложението</button>' +
-    (user
-      ? '<button class="wide spaced" data-action="logout">Изход / смени акаунта</button>'
-      : '') +
-    '<p class="muted spaced">Данните са достъпни само след потвърден вход. Няма публично табло.</p><div id="message" hidden></div></div></div>';
-}
-async function load() {
-  const res = await api.get('/api/workspace');
-  if (!res.data || !Number.isInteger(res.data.revision))
-    throw Error('Invalid response');
-  data = res.data.state || blank();
-  revision = res.data.revision;
-}
-async function start() {
-  root.innerHTML =
-    '<div class="login"><div class="panel"><div class="mark">AW</div><h1>AI WORKSPACE</h1><p class="muted">Проверка на достъпа…</p></div></div>';
-  try {
-    user = await auth.getUser();
-    if (!user) {
-      lockScreen();
-      return;
-    }
-    await load();
-    render();
-  } catch (e) {
-    lockScreen(errorText(e));
-  }
-}
-function totals(month = null) {
-  let income = 0,
-    expense = 0,
-    pending = 0;
-  for (const f of data.finances) {
-    if (month && !f.date.startsWith(month)) continue;
-    if (f.status !== 'Платено') {
-      if (f.type === 'Приход') pending += f.amountCents;
-      continue;
-    }
-    if (f.type === 'Приход') income += f.amountCents;
-    else expense += f.amountCents;
-  }
-  return { income, expense, pending, net: income - expense };
-}
-const completed = t => t.status === 'Готова' || t.status === 'Готово';
-function home() {
-  const t = totals(monthNow());
-  const open = data.tasks.filter(x => !completed(x) && x.status !== 'Отложена');
-  const done = data.tasks.filter(completed).length;
-  return (
-    '<div class="eyebrow">COMMAND CENTER · EUROPE/SOFIA</div><h1 class="title">Твоят работен център</h1><p class="sub">Проекти, задачи, файлове и финанси на едно място.</p><div class="metrics">' +
-    metric('Проекти', data.projects.length) +
-    metric('Активни задачи', open.length) +
-    metric('Приходи · месец', money(t.income), 'Само платени') +
-    metric('Баланс · месец', money(t.net)) +
-    '</div><h2 class="section-title">Бързи действия</h2><div class="menu-grid"><button data-go="tasks">＋ Задачи</button><button data-go="files">↗ Google Drive</button><button data-go="finances">＋ Финанси</button><button data-go="reports">▤ Отчети</button></div><h2 class="section-title">Напредък</h2><div class="panel"><div class="report-row"><strong>' +
-    done +
-    ' / ' +
-    data.tasks.length +
-    ' задачи</strong><small>Завършени</small></div><div class="bar"><span style="width:' +
-    (data.tasks.length ? (100 * done) / data.tasks.length : 0) +
-    '%"></span></div></div><h2 class="section-title">Приоритетни задачи</h2><div class="list">' +
-    (open
-      .filter(x => x.priority === 'Висок')
-      .slice(0, 3)
-      .map(x => item('tasks', x))
-      .join('') ||
-      '<div class="panel muted">Няма регистрирани задачи с висок приоритет.</div>') +
-    '</div>' +
-    (!data.projects.length
-      ? '<div class="notice spaced">Започни с импорт на подготвеното контролно табло от Google Drive или добави проект. <button class="wide spaced" data-go="settings">Импорт и настройки</button></div>'
-      : '')
-  );
-}
-const singular = {
-  projects: 'проект',
-  tasks: 'задача',
-  agents: 'агент',
-  files: 'файл / линк',
-  finances: 'запис',
-};
-function item(group, x) {
-  let detail = '';
-  if (group === 'projects')
-    detail =
-      statusPill(x.status) +
-      '<p>' +
-      data.tasks.filter(t => t.project === x.id && !completed(t)).length +
-      ' незавършени задачи</p>';
-  if (group === 'tasks')
-    detail =
-      statusPill(x.status) +
-      ' ' +
-      statusPill(x.priority) +
-      '<p>' +
-      safe(getTitle('projects', x.project)) +
-      ' · ' +
-      safe(getTitle('agents', x.agent)) +
-      '</p>';
-  if (group === 'agents')
-    detail = statusPill(x.status) + '<p>' + safe(x.role) + '</p>';
-  if (group === 'files')
-    detail = '<p>' + safe(getTitle('projects', x.project)) + '</p>';
-  if (group === 'finances')
-    detail =
-      statusPill(x.status) +
-      '<p>' +
-      safe(x.type) +
-      ' · ' +
-      safe(money(x.amountCents)) +
-      ' · ' +
-      safe(x.date) +
-      '</p>';
-  return (
-    '<article class="item"><div><h3>' +
-    safe(x.title) +
-    '</h3>' +
-    detail +
-    (x.notes ? '<p>' + safe(x.notes) + '</p>' : '') +
-    '</div><div class="actions">' +
-    anchor(x.url) +
-    (group === 'tasks' && !completed(x)
-      ? '<button data-action="done" data-id="' +
-        safe(x.id) +
-        '">Готова ✓</button>'
-      : '') +
-    '<button data-action="edit" data-group="' +
-    group +
-    '" data-id="' +
-    safe(x.id) +
-    '">Редакция</button><button class="danger" data-action="delete" data-group="' +
-    group +
-    '" data-id="' +
-    safe(x.id) +
-    '">Изтрий</button></div></article>'
-  );
-}
-function listPage(group) {
-  const descriptions = {
-    projects: 'Лични проекти и връзки към работните папки.',
-    tasks: 'Възлагай задачи ръчно, следи приоритет и резултат.',
-    agents: 'Контакти, роли и ръчно възлагане. Няма автоматично стартиране.',
-    files:
-      'Линкове към оригиналните файлове в Google Drive. Достъпът остава с разрешенията на Drive.',
-    finances: 'Ръчни записи в EUR. Не е свързано с банка.',
-  };
-  return (
-    '<div class="page-head"><div><h1 class="title">' +
-    labels[group] +
-    '</h1><p class="sub">' +
-    descriptions[group] +
-    '</p></div><button class="primary" data-action="add" data-group="' +
-    group +
-    '">＋ Добави ' +
-    singular[group] +
-    '</button></div>' +
-    (group === 'finances'
-      ? '<div class="metrics">' +
-        metric('Приходи', money(totals().income), 'Платени, общо') +
-        metric('Разходи', money(totals().expense), 'Платени, общо') +
-        metric('Баланс', money(totals().net)) +
-        metric('Очаквани приходи', money(totals().pending)) +
-        '</div><div class="spaced"></div>'
-      : '') +
-    '<div class="toolbar"><input id="filter" type="search" placeholder="Търси…" value="' +
-    safe(filter) +
-    '" aria-label="Търси">' +
-    (group === 'tasks'
-      ? '<select id="task-status" aria-label="Статус"><option value="">Всички</option>' +
-        statuses
-          .map(
-            s =>
-              '<option ' +
-              (s === taskStatus ? 'selected' : '') +
-              '>' +
-              s +
-              '</option>'
-          )
-          .join('') +
-        '</select>'
-      : '') +
-    '</div><div id="results" class="list">' +
-    listItems(group) +
-    '</div>'
-  );
-}
-function listItems(group) {
-  const rows = data[group].filter(
-    x =>
-      (!filter ||
-        JSON.stringify(x).toLowerCase().includes(filter.toLowerCase())) &&
-      (group !== 'tasks' || !taskStatus || x.status === taskStatus)
-  );
-  return (
-    rows.map(x => item(group, x)).join('') ||
-    '<div class="panel empty"><strong>Няма записи</strong><p>Добави ' +
-      singular[group] +
-      ' или промени филтъра.</p></div>'
-  );
-}
-function reports() {
-  const t = totals(reportMonth);
-  const done = data.tasks.filter(completed).length;
-  const rows = statuses
-    .map(
-      s =>
-        '<div class="report-row"><span>' +
-        s +
-        '</span><strong>' +
-        data.tasks.filter(
-          x => x.status === s || (s === 'Готова' && x.status === 'Готово')
-        ).length +
-        '</strong></div>'
+const log = (items) =>
+  items
+    .map((x) =>
+      btn(
+        'open:' + x.k + ':' + x.id,
+        `<small>${stamp(x.at)} · ${e(x.action)}</small>${e(x.title)} ${e(x.status)}`,
+        'item',
+      ),
     )
-    .join('');
+    .join('') || empty;
+function card(k, x) {
+  const tasks = k === 'projects' ? work(d).filter((t) => t.project === x.id) : [];
+  const desc = [
+    name('projects', x.project),
+    name('agents', x.agent),
+    x.priority,
+    x.due || x.date,
+    x.role,
+    x.type,
+    x.amountCents && euro(x.amountCents),
+    tasks.length ? progress(tasks) + '%' : '',
+    x.template ? 'Шаблон' : '',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+  return `<article class="card">${btn('open:' + k + ':' + x.id, `<span class="glyph">${icon(k)}</span><span class="grow"><b>${e(x.title)}</b><small>${e(desc)}</small></span>${icon('arrow')}`, 'open')}${k === 'tasks' ? `<select aria-label="Статус" data-status="${e(x.id)}">${opts(statuses, done(x) ? 'Готова' : x.status)}</select>` : x.status ? '<small>' + e(x.status) + '</small>' : ''}</article>`;
+}
+function detail(k, x) {
+  const sub =
+    k === 'tasks'
+      ? `<small>${e(x.id)} · ${stamp(x.created)}</small>${(x.checklist || '')
+          .split('\n')
+          .map((line, i) =>
+            line ? btn('check:' + i, e(line.startsWith('✓ ') ? line : '○ ' + line), 'item') : '',
+          )
+          .join('')}${d.files
+          .filter((y) => !y.archived && (y.task === x.id || y.id === x.file))
+          .map((y) => card('files', y))
+          .join('')}${btn('duplicate', 'Дублирай')}${btn('copy', 'Копирай задание')}`
+      : '';
+  return `${btn('go:' + k, '← ' + names[k], 'text')}<h1>${e(x.title)}</h1><div class="row">${btn('edit', 'Редактирай', 'primary')}${btn('toggle', x.archived ? 'Възстанови' : 'Архивирай')}${link(x.url, k === 'projects' ? 'Drive' : 'Отвори')}${link(x.github, 'GitHub')}${link(x.jetpost, 'Jetpost')}</div>
+ ${k === 'channels' ? conversation(d, x, reply) : ''}
+ ${k === 'agents' ? btn('copy', 'Копирай инструкции') + link(d.files.find((y) => /jetpost/i.test(y.title))?.url, 'Jetpost') : ''}
+ ${sub}<section class="panel">${x.amountCents ? euro(x.amountCents) : ''}${details(x, d)}</section>
+ ${['projects', 'agents'].includes(k) ? related(d, k, x, card) : ''}
+ <h2>Дневник</h2>${log(d.history.filter((h) => (h.k === k && h.id === x.id) || d[h.k]?.some((y) => y.id === h.id && ((k === 'projects' && y.project === x.id) || (k === 'agents' && y.agent === x.id)))))}`;
+}
+const filterRef = (k) => select(k, d[k + 's'], f[k], names[k + 's']);
+const period = () =>
+  `<div class="filters"><input aria-label="Дата" data-filter="date" type="date" value="${e(f.date)}"><select data-filter="period">${opts(
+    [
+      { id: 'day', title: 'Ден' },
+      { id: 'week', title: 'Седмица' },
+      { id: 'month', title: 'Месец' },
+    ],
+    f.period,
+  )}</select>${filterRef('project')}</div>`;
+const agenda = () =>
+  events(d).filter(
+    (x) => range(f.date, f.period)(x.date) && (!f.project || x.project === f.project),
+  );
+const query = () => `<input id="q" type="search" placeholder="Търсене…" value="${e(f.q)}">`;
+const contains = (x) =>
+  !f.q || Object.values(x).join(' ').toLowerCase().includes(f.q.toLowerCase());
+function list(k) {
+  let arr = rows(k).filter(contains),
+    controls = query(),
+    extra = '';
+  if (k === 'agents') controls += catalog(d);
+  if (k === 'channels')
+    controls +=
+      '<p>Ръчно · само собственикът публикува. Добави участници за личен или групов разговор.</p>' +
+      (!arr.some((c) => c.id === 'general') && !find(d.channels, 'general')
+        ? btn('general', 'Създай общ канал')
+        : '');
+  if (k === 'projects' && f.metric) arr = arr.filter((x) => x.status === 'Активен');
+  if (k === 'files') controls += btn('go:drive', 'Google Drive');
+  if (['finances', 'files'].includes(k)) {
+    const categories = [...new Set(arr.map((x) => x.category).filter(Boolean))];
+    if (categories.length) controls += select('category', categories, f.category, 'Категория');
+    if (f.category) arr = arr.filter((x) => x.category === f.category);
+  }
+  if (['files', 'finances', 'tasks', 'channels'].includes(k)) {
+    controls += '<div class="filters">' + filterRef('project');
+    arr = arr.filter((x) => !f.project || x.project === f.project);
+    if (k === 'tasks') {
+      controls +=
+        filterRef('agent') +
+        select('status', statuses, f.status, 'Статус') +
+        select('priority', priorities, f.priority, 'Приоритет') +
+        `<input type="date" aria-label="Срок" data-filter="due" value="${e(f.due)}">`;
+      arr = arr.filter(
+        (x) =>
+          (f.mode === 'templates' ? x.template : !x.template) &&
+          (!f.metric || tests[f.metric](x)) &&
+          ['status', 'priority', 'due', 'agent'].every(
+            (key) => !f[key] || f[key] === (key === 'status' && done(x) ? 'Готова' : x[key]),
+          ),
+      );
+      extra =
+        '<div class="row">' +
+        Object.entries({ list: 'Списък', board: 'Канбан', calendar: 'Дати', templates: 'Шаблони' })
+          .map(([v, t]) => btn('mode:' + v, t, f.mode === v ? 'on' : ''))
+          .join('') +
+        '</div>';
+    }
+    if (k === 'finances') {
+      controls +=
+        `<input type="month" data-filter="month" value="${e(f.month)}">` +
+        select(
+          'kind',
+          Object.entries(kinds).map(([id, title]) => ({ id, title })),
+          f.kind,
+          'Всички',
+        );
+      arr = arr.filter((x) => x.date.startsWith(f.month) && matches(x, f.kind));
+      extra = chart(arr);
+    }
+    controls += '</div>';
+  }
+  if (f.metric) controls += btn('go:' + k, (metrics[f.metric] || 'Активни проекти') + ' ×');
+  const batches =
+    f.mode === 'board'
+      ? statuses
+      : f.mode === 'calendar'
+        ? [...new Set(arr.map((x) => x.due || 'Без срок'))].sort()
+        : null;
   return (
-    '<h1 class="title">Отчети</h1><p class="sub">Реални изчисления от текущите записи. Финансов период: избраният месец; задачи: текущо състояние.</p><label>Месец<input id="report-month" type="month" value="' +
-    safe(reportMonth) +
-    '"></label><div class="metrics spaced">' +
-    metric('Приходи', money(t.income)) +
-    metric('Разходи', money(t.expense)) +
-    metric('Баланс', money(t.net)) +
-    metric('Очаквани приходи', money(t.pending)) +
-    '</div><h2 class="section-title">Задачи · ' +
-    done +
-    '/' +
-    data.tasks.length +
-    '</h2><div class="panel">' +
-    rows +
-    '</div><h2 class="section-title">Проекти</h2><div class="panel">' +
-    (data.projects
-      .map(
-        p =>
-          '<div class="report-row"><span>' +
-          safe(p.title) +
-          '</span><strong>' +
-          data.tasks.filter(x => x.project === p.id && completed(x)).length +
-          '/' +
-          data.tasks.filter(x => x.project === p.id).length +
-          '</strong></div>'
-      )
-      .join('') || '<small>Няма проекти.</small>') +
-    '</div><button class="primary wide spaced" data-action="report">Изтегли отчет (.txt)</button>'
+    controls +
+    extra +
+    (batches
+      ? batches
+          .map((b) => {
+            const batch = arr.filter(
+              (x) =>
+                b === (f.mode === 'board' ? (done(x) ? 'Готова' : x.status) : x.due || 'Без срок'),
+            );
+            return `<h2>${e(b)} · ${batch.length}</h2>${batch.map((x) => card(k, x)).join('')}`;
+          })
+          .join('')
+      : arr.map((x) => card(k, x)).join('') || empty)
   );
 }
 function settings() {
-  return (
-    '<h1 class="title">Настройки</h1><p class="sub">Сигурен личен достъп · облачно съхранение · EUR</p><div class="panel stack"><strong>Импорт на контролното табло</strong><small>Отвори Google Drive и изтегли подготвения файл AI_WORKSPACE_IMPORT.json. Избери го тук. Импортът добавя липсващи ID, без да презаписва съществуващите.</small><button class="primary" data-action="import">Импортирай JSON</button><input class="fileinput" id="import-file" type="file" accept=".json,application/json"><button data-action="backup">Изтегли архив JSON</button><small>Качи архива обратно в Google Drive при нужда. Няма автоматична двупосочна синхронизация.</small></div><div class="panel stack spaced"><strong>Инсталиране на телефона</strong><small>Отвори в Chrome и избери „Добавяне към началния екран“ или „Инсталиране“. Данните изискват интернет и вход.</small>' +
-    (installEvent
-      ? '<button data-action="install">Инсталирай приложението</button>'
-      : '') +
-    '</div><div class="panel stack spaced"><strong>Сесия</strong><small>' +
-    safe(user?.email || 'Потвърден акаунт') +
-    '</small><button data-action="refresh">Обнови от облака</button><button data-action="logout">Изход</button></div>'
-  );
+  return `<section class="panel"><h2>Архив · v${rev}</h2><p>Преди запис се пази предходната версия. JSON съдържа лични данни. Пази го на сигурно място.</p>${btn('json', 'Изтегли JSON', 'primary')}<label>Възстанови или импортирай<input id="import" type="file" accept=".json,application/json"></label><label>Предишна версия<input type="number" id="version" min="1" value="${Math.max(1, rev - 1)}"></label>${btn('prior', 'Преглед на архив')}</section><section class="panel"><h2>Android</h2><p>В Chrome отвори менюто ⋮ → Добавяне към началния екран → Инсталиране. Достъпът до данните изисква интернет.</p>${installer ? btn('install', 'Инсталирай') : ''}${btn('logout', 'Изход')}</section>`;
 }
-function more() {
+function view() {
+  if (current()) return detail(page, current());
+  if (page === 'home') return dashboard(d, card, log);
+  const heading = `<div class="row between"><h1>${names[page]}</h1>${groups.includes(page) ? btn('new:' + page, icon('add') + 'Добави', 'primary') : ''}</div>`;
+  const pages = {
+    more: () =>
+      [
+        'channels',
+        'files',
+        'drive',
+        'finances',
+        'events',
+        'reports',
+        'alerts',
+        'history',
+        'archive',
+        'settings',
+      ]
+        .map((k) => btn('go:' + k, icon(k) + names[k] + icon('arrow'), 'menu'))
+        .join(''),
+    alerts: () => alerts(d, card, rev),
+    history: () => log(d.history),
+    settings,
+    drive: () => driveView(cloud, path),
+    reports: () =>
+      period() +
+      filterRef('agent') +
+      '<pre>' +
+      e(report(d, f)) +
+      '</pre>' +
+      btn('copyReport', 'Копирай') +
+      btn('txt', 'Изтегли'),
+    events: () =>
+      period() +
+      btn('ics', 'Експорт ICS') +
+      (agenda()
+        .map((x) =>
+          btn(
+            'open:' + x.k + ':' + x.id,
+            '<small>' + x.date + ' · ' + names[x.k] + '</small>' + e(x.title),
+            'item',
+          ),
+        )
+        .join('') || empty),
+    search: () =>
+      query() +
+      (groups
+        .flatMap((k) =>
+          d[k]
+            .filter(contains)
+            .map((x) =>
+              k === 'messages' ? btn('open:channels:' + x.channel, e(x.notes), 'item') : card(k, x),
+            ),
+        )
+        .join('') || empty),
+    archive: () =>
+      groups.flatMap((k) => d[k].filter((x) => x.archived).map((x) => card(k, x))).join('') ||
+      empty,
+  };
   return (
-    '<h1 class="title">Още</h1><p class="sub">Управление и ресурси</p><div class="menu-grid">' +
-    ['files', 'finances', 'reports', 'settings']
-      .map(p => '<button data-go="' + p + '">' + labels[p] + ' →</button>')
-      .join('') +
-    '</div>'
+    heading +
+    (pages[page] ? pages[page]() : list(page)) +
+    (groups.includes(page) ? btn('csv', 'CSV · целият раздел', 'text') : '')
   );
 }
 function render() {
-  const nav = ['home', 'projects', 'tasks', 'agents', 'more'];
-  root.innerHTML =
-    '<div class="shell"><header class="top"><div class="brand"><div class="mark">AW</div><div><div class="eyebrow">AI WORKSPACE</div><strong>COMMAND CENTER</strong></div></div><button class="ghost" data-action="refresh" aria-label="Обнови">↻ Обнови</button></header><main class="main"><div id="message" hidden></div><div id="view">' +
-    (groups.includes(page)
-      ? listPage(page)
-      : page === 'reports'
-        ? reports()
-        : page === 'settings'
-          ? settings()
-          : page === 'more'
-            ? more()
-            : home()) +
-    '</div><div class="status">Облак · версия ' +
-    revision +
-    ' · Ръчна комуникация</div></main></div><nav class="nav" aria-label="Основна навигация">' +
-    nav
-      .map(
-        p =>
-          '<button data-go="' +
-          p +
-          '" class="' +
-          (p === page ||
-          (p === 'more' &&
-            ['files', 'finances', 'reports', 'settings'].includes(page))
-            ? 'active'
-            : '') +
-          '"><span aria-hidden="true">' +
-          icons[p] +
-          '</span>' +
-          labels[p] +
-          '</button>'
-      )
-      .join('') +
-    '</nav><dialog class="dialog" id="dialog"></dialog>';
+  if (!d) return;
+  root.innerHTML = `<main><header><div class="brand">${icon('more')} AI WORKSPACE</div>${['search', 'alerts', 'refresh'].map((k) => `<button aria-label="${names[k] || 'Обнови'}" data-a="${k === 'refresh' ? k : 'go:' + k}">${icon(k)}</button>`).join('')}</header><output role="alert"></output><section id="view">${view()}</section><small>Облак · v${rev} · ръчно управление</small></main><nav>${nav.map((k) => btn('go:' + k, icon(k) + names[k], k === (nav.includes(page) ? page : 'more') ? 'on' : '')).join('')}</nav><dialog></dialog>`;
 }
-function option(v, label, chosen) {
-  return (
-    '<option value="' +
-    safe(v) +
-    '" ' +
-    (v === chosen ? 'selected' : '') +
-    '>' +
-    safe(label) +
-    '</option>'
+function modal(html) {
+  const el = $('dialog');
+  el.innerHTML = html + '<output role="alert"></output>';
+  el.showModal();
+}
+function edit(k, x = {}, fresh = true) {
+  editing = { k, x, fresh };
+  modal(`<form id="edit"><h2>${names[k]}</h2>${form(d, k, x)}</form>`);
+}
+function preview(data) {
+  pending = merge(d, data);
+  const { adds, updates } = pending;
+  modal(
+    `<h2>Преглед</h2><p>Нови · ${adds.length}\n${e(adds.join('\n'))}</p><p>Конфликти за промяна · ${updates.length}\n${e(updates.join('\n'))}</p>${btn('cancel', 'Отказ')}${adds.length + updates.length ? btn('apply', 'Потвърди промените', 'primary') : ''}`,
   );
 }
-function input(
-  name,
-  label,
-  value = '',
-  type = 'text',
-  required = false,
-  extra = ''
-) {
-  return (
-    '<label>' +
-    label +
-    '<input name="' +
-    name +
-    '" type="' +
-    type +
-    '" value="' +
-    safe(value) +
-    '" ' +
-    (required ? 'required ' : '') +
-    extra +
-    '></label>'
-  );
+async function sync(nextPath = path, token = '') {
+  const r = await drive('list', { path: nextPath, page: token });
+  cloud = r;
+  path = nextPath;
+  render();
 }
-function select(name, label, options, chosen) {
-  return (
-    '<label>' +
-    label +
-    '<select name="' +
-    name +
-    '">' +
-    options.map(o => option(o[0], o[1], chosen)).join('') +
-    '</select></label>'
-  );
+function finish(x, old) {
+  if (done(x)) x.completed = old && done(old) ? old.completed || '' : today();
+  else x.completed = '';
 }
-function names(values) {
-  return values.map(v => [v, v]);
+async function action([a, k, key]) {
+  const x = current(),
+    next = d && structuredClone(d);
+  switch (a) {
+    case 'login':
+      return signIn();
+    case 'logout':
+      lock();
+      return signOut();
+    case 'refresh':
+      return load();
+    case 'go':
+      return go(k);
+    case 'open':
+      return go(k, key);
+    case 'metric':
+      return go(k === 'projects' ? k : 'tasks', '', { metric: k });
+    case 'money':
+      return go('finances', '', { kind: k, month: f.month, project: f.project });
+    case 'mode':
+      f.mode = k;
+      if (k === 'templates') f.metric = '';
+      return render();
+    case 'edit':
+      return edit(page, x, false);
+    case 'new':
+      return edit(k, {
+        ...(page === 'projects' && id && k !== 'projects' ? { project: id } : {}),
+        ...(page === 'agents' && id ? { agent: id } : {}),
+      });
+    case 'general':
+      return edit('channels', { id: 'general', title: 'Общ канал' });
+    case 'cancel':
+      return $('dialog').close();
+    case 'preset': {
+      const [title, role, url] = directory[k];
+      return edit('agents', { title, role, url });
+    }
+    case 'duplicate':
+      return edit('tasks', {
+        ...x,
+        id: '',
+        created: '',
+        completed: '',
+        template: '',
+        status: 'Нова',
+        archived: '',
+        title: x.title + ' · копие',
+      });
+    case 'toggle':
+      find(next[page], id).archived = x.archived ? '' : today();
+      await save(next);
+      return go(page);
+    case 'check': {
+      const lines = x.checklist.split('\n');
+      lines[k] = lines[k].startsWith('✓ ') ? lines[k].slice(2) : '✓ ' + lines[k];
+      find(next.tasks, id).checklist = lines.join('\n');
+      return save(next);
+    }
+    case 'copy':
+    case 'copyReport': {
+      const text =
+        a === 'copyReport'
+          ? report(d, f)
+          : page === 'tasks'
+            ? brief(d, x)
+            : [
+                x.title,
+                x.role,
+                x.specialty,
+                ...work(d)
+                  .filter((t) => t.agent === x.id && tests.active(t))
+                  .map((t) => brief(d, t)),
+              ].join('\n');
+      try {
+        await navigator.clipboard.writeText(text);
+        $('output').textContent = 'Копирано';
+      } catch {
+        modal('<textarea>' + e(text) + '</textarea>' + btn('cancel', 'Назад'));
+      }
+      return;
+    }
+    case 'json':
+      return download(
+        'workspace-v' + rev + '.json',
+        JSON.stringify({ ...d, revision: rev, exported: new Date().toISOString() }),
+        'application/json',
+      );
+    case 'prior':
+      return preview((await backup($('#version').value)).state);
+    case 'apply':
+      if (confirm('Добавяне и замяна на показаните записи?')) await save(pending.next);
+      return;
+    case 'csv':
+      return download(page + '.csv', csv(d[page]), 'text/csv');
+    case 'txt':
+      return download('report.txt', report(d, f));
+    case 'ics':
+      return download('workspace.ics', ics(agenda()), 'text/calendar');
+    case 'reply':
+      reply = k;
+      render();
+      return $('#send textarea').focus();
+    case 'mention':
+      $('#send textarea').value += '@' + name('agents', k) + ' ';
+      return $('#send textarea').focus();
+    case 'convert': {
+      const m = find(d.messages, k);
+      return edit('tasks', {
+        title: m.notes.slice(0, 100),
+        description: m.notes,
+        project: x.project,
+        source: m.id,
+        url: m.url,
+      });
+    }
+    case 'sync':
+      return sync();
+    case 'up':
+      return sync(path.slice(0, -1));
+    case 'folder':
+      return sync([...path, cloud.files[k].id]);
+    case 'nextpage':
+      return sync(path, cloud.next);
+    case 'bookmark': {
+      const y = cloud.files[k];
+      return edit('files', { title: y.name, url: y.webViewLink, category: y.mimeType });
+    }
+    case 'disconnect':
+      await drive('disconnect');
+      cloud = null;
+      path = [];
+      return render();
+    case 'oauth': {
+      const r = await drive('start');
+      if (new URL(r.url).origin === 'https://accounts.google.com') location.assign(r.url);
+      return;
+    }
+    case 'install':
+      return installer?.prompt();
+  }
 }
-function refs(group) {
-  return [['', '—'], ...data[group].map(x => [x.id, x.title])];
-}
-function edit(group, id) {
+async function run(fn) {
   if (busy) return;
-  const x = data[group].find(v => v.id === id) || {};
-  const dialog = document.querySelector('#dialog');
-  const isNew = !id;
-  let fields = input('title', 'Име', x.title, 'text', true, 'maxlength="180"');
-  if (group === 'projects')
-    fields +=
-      select(
-        'status',
-        'Статус',
-        names(['За актуализация', 'Активен', 'Пауза', 'Завършен']),
-        x.status || 'За актуализация'
-      ) + input('url', 'Папка в Google Drive (HTTPS)', x.url, 'url');
-  if (group === 'tasks')
-    fields +=
-      select('project', 'Проект', refs('projects'), x.project || '') +
-      select('agent', 'Изпълнител', refs('agents'), x.agent || '') +
-      select('status', 'Статус', names(statuses), x.status || 'Нова') +
-      select(
-        'priority',
-        'Приоритет',
-        names(['Висок', 'Среден', 'Нисък']),
-        x.priority || 'Среден'
-      ) +
-      input('url', 'Линк към резултата (HTTPS)', x.url, 'url');
-  if (group === 'agents')
-    fields +=
-      input('role', 'Роля', x.role) +
-      select(
-        'status',
-        'Режим',
-        names(['Ръчно', 'Неактивен']),
-        x.status || 'Ръчно'
-      ) +
-      input('url', 'Връзка към агента (HTTPS)', x.url, 'url');
-  if (group === 'files')
-    fields +=
-      select('project', 'Проект', refs('projects'), x.project || '') +
-      input('url', 'Линк към оригинала (HTTPS)', x.url, 'url', true);
-  if (group === 'finances')
-    fields +=
-      select('type', 'Тип', names(['Приход', 'Разход']), x.type || 'Приход') +
-      input(
-        'amount',
-        'Сума (EUR)',
-        x.amountCents !== undefined ? (x.amountCents / 100).toFixed(2) : '',
-        'number',
-        true,
-        'min="0.01" max="10000000" step="0.01"'
-      ) +
-      input('date', 'Дата', x.date || today(), 'date', true) +
-      select(
-        'status',
-        'Статус',
-        names(['Платено', 'Очаква се']),
-        x.status || 'Платено'
-      ) +
-      select('project', 'Проект', refs('projects'), x.project || '');
-  fields +=
-    '<label>Бележки<textarea name="notes" maxlength="1600">' +
-    safe(x.notes || '') +
-    '</textarea></label>';
-  dialog.innerHTML =
-    '<form id="edit-form" data-group="' +
-    group +
-    '" data-id="' +
-    safe(id || '') +
-    '"><h2>' +
-    (isNew ? 'Добави ' : 'Редактирай ') +
-    singular[group] +
-    '</h2><div class="field-grid">' +
-    fields +
-    '</div><p id="form-error" role="alert"></p><footer><button type="button" data-action="cancel">Отказ</button><button type="submit" class="primary">Запази</button></footer></form>';
-  dialog.showModal();
-}
-async function save(next) {
-  if (busy) throw Error('Записът е в ход.');
   busy = true;
-  document
-    .querySelectorAll('button[type="submit"]')
-    .forEach(b => (b.disabled = true));
   try {
-    const r = await api.put('/api/workspace', { revision, state: next });
-    if (!Number.isInteger(r.data?.revision)) throw Error('Invalid response');
-    data = r.data.state;
-    revision = r.data.revision;
-    return true;
+    await fn();
+  } catch (err) {
+    if ([401, 403].includes(err.response?.status) && page !== 'drive') lock();
+    warn(err);
   } finally {
     busy = false;
+  }
+}
+root.onclick = (ev) => {
+  const b = ev.target.closest('[data-a]');
+  if (!b) return;
+  ev.preventDefault();
+  run(() => action(b.dataset.a.split(':')));
+};
+root.oninput = ({ target: t }) => {
+  if (t.id === 'q') {
+    f.q = t.value;
+    const pos = t.selectionStart;
+    $('#view').innerHTML = view();
+    $('#q').focus({ preventScroll: true });
+    $('#q').setSelectionRange(pos, pos);
+  }
+  if (t.id === 'driveSearch')
     document
-      .querySelectorAll('button[type="submit"]')
-      .forEach(b => (b.disabled = false));
-  }
-}
-function copy() {
-  return JSON.parse(JSON.stringify(data));
-}
-function go(p) {
-  page = p;
-  filter = '';
-  taskStatus = '';
-  render();
-  window.scrollTo(0, 0);
-}
-function download(filename, content, type) {
-  const u = URL.createObjectURL(new Blob([content], { type }));
-  const a = document.createElement('a');
-  a.href = u;
-  a.download = filename;
-  a.click();
-  setTimeout(() => URL.revokeObjectURL(u), 1000);
-}
-async function action(btn) {
-  const a = btn.dataset.action,
-    group = btn.dataset.group,
-    id = btn.dataset.id;
-  if (a === 'login') {
-    btn.disabled = true;
-    try {
-      await auth.signInWithRedirect();
-    } catch (e) {
-      btn.disabled = false;
-      notify('Входът не успя. Опитай отново.', true);
-    }
-    return;
-  }
-  if (a === 'logout') {
-    try {
-      await auth.signOut();
-      data = blank();
-      user = null;
-      lockScreen();
-    } catch (e) {
-      notify(errorText(e), true);
-    }
-    return;
-  }
-  if (a === 'refresh') {
-    try {
-      await load();
-      render();
-      notify('Обновено от облака.');
-    } catch (e) {
-      notify(errorText(e), true);
-    }
-    return;
-  }
-  if (a === 'add' || a === 'edit') {
-    edit(group, id);
-    return;
-  }
-  if (a === 'cancel') {
-    document.querySelector('#dialog').close();
-    return;
-  }
-  if (a === 'import') {
-    document.querySelector('#import-file').click();
-    return;
-  }
-  if (a === 'install' && installEvent) {
-    await installEvent.prompt();
-    installEvent = null;
-    render();
-    return;
-  }
-  if (a === 'backup') {
-    download(
-      'AI_WORKSPACE_BACKUP.json',
-      JSON.stringify(data, null, 2),
-      'application/json'
-    );
-    return;
-  }
-  if (a === 'report') {
-    const t = totals(reportMonth);
-    const lines = [
-      'AI WORKSPACE — отчет',
-      reportMonth,
-      'Приходи: ' + money(t.income),
-      'Разходи: ' + money(t.expense),
-      'Баланс: ' + money(t.net),
-      'Очаквани приходи: ' + money(t.pending),
-      'Задачи (текущо):',
-      ...statuses.map(
-        s => s + ': ' + data.tasks.filter(x => x.status === s).length
-      ),
-      ...data.projects.map(
-        p =>
-          p.title +
-          ': ' +
-          data.tasks.filter(x => x.project === p.id && completed(x)).length +
-          '/' +
-          data.tasks.filter(x => x.project === p.id).length
-      ),
-    ];
-    download(
-      'AI_WORKSPACE_REPORT_' + reportMonth + '.txt',
-      lines.join('\n'),
-      'text/plain;charset=utf-8'
-    );
-    return;
-  }
-  if (a === 'done' || a === 'delete') {
-    const next = copy();
-    if (a === 'done') {
-      const t = next.tasks.find(x => x.id === id);
-      if (!t) return;
-      t.status = 'Готова';
-    } else {
-      if (
-        !confirm(
-          'Да изтрия ли този запис? Оригиналните файлове в Drive няма да бъдат засегнати.'
-        )
-      )
-        return;
-      next[group] = next[group].filter(x => x.id !== id);
-      if (group === 'projects')
-        for (const g of ['tasks', 'files', 'finances'])
-          next[g].forEach(x => {
-            if (x.project === id) x.project = '';
-          });
-      if (group === 'agents')
-        next.tasks.forEach(x => {
-          if (x.agent === id) x.agent = '';
-        });
-    }
-    try {
-      await save(next);
-      render();
-      notify('Промяната е запазена.');
-    } catch (e) {
-      notify(errorText(e), true);
-    }
-  }
-}
-root.addEventListener('click', e => {
-  const btn = e.target.closest('button');
-  if (!btn) return;
-  if (btn.dataset.go) {
-    go(btn.dataset.go);
-    return;
-  }
-  if (btn.dataset.action) {
-    e.preventDefault();
-    action(btn).catch(err => notify(errorText(err), true));
-  }
-});
-root.addEventListener('input', e => {
-  if (e.target.id === 'filter') {
-    filter = e.target.value;
-    document.querySelector('#results').innerHTML = listItems(page);
-  }
-});
-root.addEventListener('change', async e => {
-  if (e.target.id === 'task-status') {
-    taskStatus = e.target.value;
-    document.querySelector('#results').innerHTML = listItems(page);
-  }
-  if (e.target.id === 'report-month') {
-    reportMonth = e.target.value || monthNow();
-    render();
-  }
-  if (e.target.id === 'import-file') {
-    try {
-      const file = e.target.files[0];
-      if (!file) return;
-      if (file.size > 190000) throw Error('Файлът е твърде голям.');
-      const incoming = JSON.parse(await file.text());
-      if (
-        incoming.schema !== 1 ||
-        !groups.every(g => Array.isArray(incoming[g]))
-      )
-        throw Error('Невалиден архив. Използвай AI_WORKSPACE_IMPORT.json.');
-      const next = copy();
-      let count = 0;
-      for (const g of groups) {
-        const known = new Set(next[g].map(x => x.id));
-        for (const row of incoming[g])
-          if (row && typeof row.id === 'string' && !known.has(row.id)) {
-            known.add(row.id);
-            next[g].push(row);
-            count++;
-          }
-      }
-      if (!count) {
-        notify('Няма нови записи за импорт.');
-        return;
-      }
-      if (
-        !confirm(
-          'Добавяне на ' + count + ' нови записа без презаписване. Продължи?'
-        )
-      )
-        return;
-      await save(next);
-      go('home');
-      notify('Импортът е завършен: ' + count + ' нови записа.');
-    } catch (err) {
-      notify(
-        err instanceof SyntaxError
-          ? 'JSON файлът не е валиден.'
-          : err?.response
-            ? errorText(err)
-            : err?.message || 'Импортът не успя.',
-        true
+      .querySelectorAll('[data-drive]')
+      .forEach(
+        (el) => (el.hidden = !el.dataset.drive.toLowerCase().includes(t.value.toLowerCase())),
       );
-    } finally {
-      e.target.value = '';
+};
+root.onchange = ({ target: t }) =>
+  run(async () => {
+    if (t.dataset.filter) {
+      f[t.dataset.filter] = t.value || (t.dataset.filter === 'date' ? today() : '');
+      render();
     }
-  }
-});
-root.addEventListener('submit', async e => {
-  if (e.target.id !== 'edit-form') return;
-  e.preventDefault();
-  if (busy) return;
-  const form = e.target,
-    group = form.dataset.group,
-    id = form.dataset.id,
-    entry = Object.fromEntries(new FormData(form)),
-    next = copy(),
-    err = form.querySelector('#form-error');
-  try {
-    entry.title = entry.title.trim();
-    if (!entry.title) throw Error('Името е задължително.');
-    if (entry.url && !link(entry.url))
-      throw Error('Използвай валиден HTTPS линк.');
-    if (group === 'finances') {
-      entry.amountCents = Math.round(Number(entry.amount) * 100);
-      delete entry.amount;
-      if (!Number.isSafeInteger(entry.amountCents) || entry.amountCents <= 0)
-        throw Error('Въведи положителна сума.');
+    if (t.dataset.status) {
+      const next = structuredClone(d),
+        x = find(next.tasks, t.dataset.status);
+      x.status = t.value;
+      finish(x, find(d.tasks, x.id));
+      try {
+        await save(next);
+      } catch (err) {
+        render();
+        throw err;
+      }
     }
-    entry.id = id || crypto.randomUUID();
-    const i = next[group].findIndex(x => x.id === entry.id);
-    if (i < 0) next[group].push(entry);
-    else next[group][i] = entry;
+    if (t.id === 'import' && t.files[0]) {
+      const file = t.files[0];
+      t.value = '';
+      if (file.size > 195000) throw Error('Голям архив');
+      preview(JSON.parse(await file.text()));
+    }
+  });
+root.onsubmit = (ev) => {
+  ev.preventDefault();
+  const formData = new FormData(ev.target),
+    input = Object.fromEntries(formData);
+  run(async () => {
+    const next = structuredClone(d),
+      now = new Date().toISOString();
+    if (ev.target.id === 'send') {
+      if (!input.notes.trim()) return;
+      if (
+        d.messages.some(
+          (m) =>
+            m.channel === id &&
+            m.notes === input.notes.trim() &&
+            Date.now() - Date.parse(m.created) < 15000,
+        )
+      )
+        throw Error('Повторено съобщение');
+      next.messages.push({
+        ...input,
+        title: input.notes.trim().slice(0, 100),
+        id: crypto.randomUUID(),
+        channel: id,
+        reply,
+        author: 'owner',
+        created: now,
+      });
+      await save(next);
+      $('#send')?.scrollIntoView();
+      return;
+    }
+    const { k, x, fresh } = editing;
+    const row = {
+      ...x,
+      ...input,
+      id: x.id || crypto.randomUUID(),
+      updated: now,
+      created: fresh ? now : x.created || '',
+    };
+    if (!row.title.trim()) throw Error('Въведи име');
+    if (
+      k === 'agents' &&
+      d.agents.some(
+        (a) => a.id !== row.id && a.title.trim().toLowerCase() === row.title.trim().toLowerCase(),
+      )
+    )
+      throw Error('Агентът съществува');
+    if (k === 'channels') row.members = formData.getAll('members').join(',');
+    if (k === 'finances') {
+      if (row.type === 'Цел') row.status = 'Очаква се';
+      row.amountCents = cents(row.amount);
+      delete row.amount;
+    }
+    if (k === 'tasks') finish(row, fresh ? null : x);
+    if (fresh) next[k].push(row);
+    else next[k][next[k].findIndex((y) => y.id === row.id)] = row;
     await save(next);
-    render();
-    notify('Запазено в облака.');
-  } catch (ex) {
-    err.textContent = ex?.response
-      ? errorText(ex)
-      : ex?.message || 'Записът не успя.';
-  }
-});
-window.addEventListener('beforeinstallprompt', e => {
-  e.preventDefault();
-  installEvent = e;
+    if (fresh) go(k, row.id);
+  });
+};
+window.addEventListener('beforeinstallprompt', (ev) => {
+  ev.preventDefault();
+  installer = ev;
 });
 if ('serviceWorker' in navigator)
-  navigator.serviceWorker.register('./sw.js').catch(() => {});
-start();
+  navigator.serviceWorker.register('/sw.js', { updateViaCache: 'none' }).catch(() => {
+    if ($('output')) warn(Error('Офлайн екранът е недостъпен'));
+  });
+window.addEventListener('pageshow', (ev) => {
+  if (ev.persisted) location.reload();
+});
+window.addEventListener('offline', () => {
+  lock();
+  warn(Error('Няма връзка. Обнови след свързване.'));
+});
+window.addEventListener('online', () => location.reload());
+lock();
+run(() => load(true));
